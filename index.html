@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Happy Birthday aNnnny!</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #87CEEB; font-family: 'Arial', sans-serif; touch-action: none; }
+        canvas { display: block; }
+        #ui { 
+            position: absolute; top: 10px; left: 10px; color: white; 
+            font-size: 24px; text-shadow: 2px 2px 0 #000; pointer-events: none; 
+            z-index: 10;
+        }
+        #start-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); display: flex; justify-content: center;
+            align-items: center; z-index: 20; color: white; text-align: center;
+        }
+        button {
+            padding: 15px 35px; font-size: 22px; cursor: pointer;
+            background: #ff47a1; border: 4px solid white; color: white; 
+            border-radius: 15px; font-weight: bold; box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body>
+    <div id="start-overlay">
+        <div>
+            <h1>Приключение для aNnnny!</h1>
+            <p>Собери 10 заветных сердечек ❤️</p>
+            <button onclick="startGame()">ИГРАТЬ</button>
+        </div>
+    </div>
+
+    <div id="ui">Сердечки: <span id="score">0</span>/10</div>
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const startOverlay = document.getElementById('start-overlay');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // Звуки
+        const coinSound = new Audio('coin.wav');
+        const finalSound = new Audio('final.wav'); // Звук победы
+
+        // Изображения
+        const images = {};
+        const assetSources = {
+            princess: 'princess.png',
+            heart: 'heart.png',
+            bg: 'bg.png',
+            mario: 'mario.png',
+            luigi: 'luigi.png',
+            toad: 'toad.png',
+            text: 'text.png',
+            balloon: 'balloon.png'
+        };
+
+        function loadAssets() {
+            for (let key in assetSources) {
+                images[key] = new Image();
+                images[key].src = assetSources[key];
+            }
+        }
+
+        let score = 0;
+        let gameState = 'waiting';
+        let touchX = canvas.width / 2;
+        let textY = canvas.height + 100;
+
+        const player = { x: canvas.width / 2, y: canvas.height - 120, w: 70, h: 100 };
+        const hearts = [];
+        const fireworks = [];
+
+        function startGame() {
+            startOverlay.style.display = 'none';
+            gameState = 'playing';
+            
+            // "Прогреваем" звуки для мобильных браузеров
+            [coinSound, finalSound].forEach(s => {
+                s.play().then(() => { s.pause(); s.currentTime = 0; }).catch(() => {});
+            });
+            
+            requestAnimationFrame(update);
+        }
+
+        window.addEventListener('touchmove', (e) => {
+            touchX = e.touches[0].clientX;
+        });
+
+        window.addEventListener('touchstart', (e) => {
+            if (gameState === 'ending') createFirework(e.touches[0].clientX, e.touches[0].clientY);
+        });
+
+        function createHeart() {
+            hearts.push({ 
+                x: Math.random() * (canvas.width - 45), 
+                y: -50, 
+                speed: 3 + Math.random() * 3 
+            });
+        }
+
+        function createFirework(x, y) {
+            for (let i = 0; i < 40; i++) {
+                fireworks.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 12, 
+                    vy: (Math.random() - 0.5) * 12, 
+                    life: 100,
+                    color: `hsl(${Math.random() * 360}, 100%, 60%)`
+                });
+            }
+        }
+
+        function update() {
+            if (gameState === 'waiting') return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            if(images.bg.complete) ctx.drawImage(images.bg, 0, 0, canvas.width, canvas.height);
+
+            if (gameState === 'playing') {
+                player.x += (touchX - player.x) * 0.15;
+                ctx.drawImage(images.princess, player.x - player.w/2, player.y, player.w, player.h);
+
+                if (Math.random() < 0.03) createHeart();
+                
+                for (let i = hearts.length - 1; i >= 0; i--) {
+                    let h = hearts[i];
+                    h.y += h.speed;
+                    ctx.drawImage(images.heart, h.x, h.y, 45, 45);
+
+                    if (h.y + 40 > player.y && 
+                        h.x < player.x + player.w/2 && 
+                        h.x + 40 > player.x - player.w/2) {
+                        
+                        hearts.splice(i, 1);
+                        score++;
+                        scoreElement.innerText = score;
+
+                        coinSound.currentTime = 0;
+                        coinSound.play();
+
+                        if (score >= 10) {
+                            gameState = 'ending';
+                            finalSound.play(); // ЗАПУСК ПОБЕДНОГО ЗВУКА
+                        }
+                    }
+                    if (h.y > canvas.height) hearts.splice(i, 1);
+                }
+            } else if (gameState === 'ending') {
+                if (textY > canvas.height / 3) textY -= 1.5;
+
+                ctx.drawImage(images.text, canvas.width/2 - 120, textY, 240, 120);
+                ctx.drawImage(images.balloon, canvas.width/2 - 150, textY - 50, 50, 70);
+                ctx.drawImage(images.balloon, canvas.width/2 + 100, textY - 50, 50, 70);
+
+                ctx.drawImage(images.mario, 15, canvas.height - 110, 70, 90);
+                ctx.drawImage(images.luigi, canvas.width - 85, canvas.height - 110, 70, 90);
+                ctx.drawImage(images.toad, canvas.width/2 - 35, canvas.height - 90, 70, 80);
+
+                if (Math.random() < 0.07) createFirework(Math.random() * canvas.width, Math.random() * canvas.height/2);
+                
+                fireworks.forEach((f, i) => {
+                    f.x += f.vx; f.y += f.vy; f.vy += 0.12; f.life--;
+                    ctx.fillStyle = f.color;
+                    ctx.beginPath();
+                    ctx.arc(f.x, f.y, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                    if (f.life <= 0) fireworks.splice(i, 1);
+                });
+            }
+
+            requestAnimationFrame(update);
+        }
+
+        loadAssets();
+    </script>
+</body>
+</html>
